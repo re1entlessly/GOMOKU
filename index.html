@@ -1,0 +1,1403 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>五子棋训练</title>
+  <style>
+    :root {
+      --ink: #1f2933;
+      --muted: #667085;
+      --paper: #fffdf8;
+      --wood: #d9a857;
+      --wood-deep: #b8792c;
+      --accent: #176b87;
+      --accent-strong: #0f4c5c;
+      --danger: #a23e48;
+      --line: rgba(107, 71, 38, .18);
+      --shadow: 0 18px 45px rgba(31, 41, 51, .16);
+    }
+
+    * {
+      box-sizing: border-box;
+    }
+
+    body {
+      margin: 0;
+      min-height: 100vh;
+      font-family: "Microsoft YaHei", "PingFang SC", system-ui, sans-serif;
+      color: var(--ink);
+      background:
+        radial-gradient(circle at 10% 10%, rgba(23, 107, 135, .14), transparent 26rem),
+        linear-gradient(135deg, #f8efe0 0%, #e9f2ef 52%, #f8f5ee 100%);
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      padding: 24px;
+    }
+
+    .app {
+      width: min(1180px, 100%);
+      display: grid;
+      grid-template-columns: minmax(320px, 690px) minmax(280px, 390px);
+      gap: 24px;
+      align-items: stretch;
+    }
+
+    .app.game-mode {
+      width: min(820px, 100%);
+      grid-template-columns: 1fr;
+    }
+
+    .app.game-mode .board-wrap {
+      width: min(100%, 720px);
+    }
+
+    .app.game-mode .side {
+      display: none;
+    }
+
+    .app.game-mode.settings-open {
+      width: min(820px, 100%);
+      grid-template-columns: 1fr;
+    }
+
+    .app.game-mode.settings-open .side {
+      display: flex;
+      position: fixed;
+      top: 76px;
+      right: 18px;
+      z-index: 18;
+      width: min(390px, calc(100vw - 36px));
+      max-height: calc(100vh - 96px);
+      animation: slideIn .18s ease-out;
+    }
+
+    .board-shell,
+    .side {
+      background: rgba(255, 253, 248, .94);
+      border: 1px solid var(--line);
+      border-radius: 8px;
+      box-shadow: var(--shadow);
+      backdrop-filter: blur(10px);
+    }
+
+    .board-shell {
+      padding: clamp(12px, 2vw, 22px);
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      gap: 12px;
+      min-height: 0;
+    }
+
+    .game-hud {
+      width: min(100%, 720px);
+      display: none;
+      align-items: center;
+      justify-content: space-between;
+      gap: 10px;
+      padding: 10px 12px;
+      border: 1px solid rgba(107, 71, 38, .14);
+      border-radius: 8px;
+      background: rgba(255, 253, 248, .72);
+      color: var(--ink);
+    }
+
+    .app.game-mode .game-hud {
+      display: flex;
+    }
+
+    .hud-main {
+      min-width: 0;
+      font-weight: 700;
+      color: var(--accent-strong);
+      overflow: hidden;
+      text-overflow: ellipsis;
+      white-space: nowrap;
+    }
+
+    .hud-meta {
+      display: flex;
+      gap: 8px;
+      flex-wrap: wrap;
+      justify-content: flex-end;
+      flex-shrink: 0;
+    }
+
+    .hud-pill {
+      min-height: 32px;
+      display: inline-flex;
+      align-items: center;
+      gap: 6px;
+      padding: 6px 10px;
+      border-radius: 8px;
+      background: #f7f1e4;
+      border: 1px solid rgba(107, 71, 38, .14);
+      font-size: 14px;
+      font-weight: 700;
+    }
+
+    .board-wrap {
+      width: min(100%, 650px);
+      aspect-ratio: 1;
+      position: relative;
+    }
+
+    canvas {
+      width: 100%;
+      height: 100%;
+      display: block;
+      border-radius: 8px;
+      background:
+        linear-gradient(90deg, rgba(255, 255, 255, .13), transparent 18%, rgba(65, 35, 12, .08)),
+        var(--wood);
+      border: 2px solid var(--wood-deep);
+      box-shadow: inset 0 0 0 1px rgba(255, 255, 255, .22);
+      cursor: pointer;
+      touch-action: manipulation;
+    }
+
+    .side {
+      padding: 22px;
+      display: flex;
+      flex-direction: column;
+      gap: 16px;
+      max-height: min(820px, calc(100vh - 48px));
+      overflow: auto;
+    }
+
+    .topbar {
+      display: flex;
+      align-items: flex-start;
+      justify-content: space-between;
+      gap: 12px;
+    }
+
+    .language {
+      display: grid;
+      grid-template-columns: 1fr 1fr;
+      gap: 6px;
+      min-width: 118px;
+    }
+
+    .language button {
+      min-height: 34px;
+      padding: 6px 8px;
+      font-size: 13px;
+    }
+
+    h1 {
+      margin: 0;
+      font-size: 30px;
+      line-height: 1.15;
+      letter-spacing: 0;
+    }
+
+    .status {
+      min-height: 62px;
+      padding: 14px;
+      border-radius: 8px;
+      background: #eef7f5;
+      border: 1px solid rgba(23, 107, 135, .18);
+      color: var(--accent-strong);
+      font-weight: 700;
+      line-height: 1.5;
+    }
+
+    .row {
+      display: grid;
+      gap: 8px;
+    }
+
+    .label {
+      font-size: 14px;
+      color: var(--muted);
+    }
+
+    .segments {
+      display: grid;
+      grid-template-columns: repeat(2, 1fr);
+      gap: 8px;
+    }
+
+    .segments.three {
+      grid-template-columns: repeat(3, 1fr);
+    }
+
+    button {
+      appearance: none;
+      border: 1px solid rgba(31, 41, 51, .18);
+      background: #ffffff;
+      color: var(--ink);
+      border-radius: 8px;
+      min-height: 44px;
+      padding: 10px 12px;
+      font: inherit;
+      font-weight: 700;
+      cursor: pointer;
+      transition: transform .15s ease, background .15s ease, border-color .15s ease;
+    }
+
+    button:hover {
+      transform: translateY(-1px);
+      border-color: rgba(23, 107, 135, .45);
+    }
+
+    button:disabled {
+      cursor: not-allowed;
+      opacity: .55;
+      transform: none;
+    }
+
+    button.active,
+    .primary {
+      background: var(--accent);
+      color: white;
+      border-color: var(--accent);
+    }
+
+    .danger {
+      color: var(--danger);
+    }
+
+    .stats {
+      display: grid;
+      grid-template-columns: repeat(3, 1fr);
+      gap: 10px;
+    }
+
+    .stat {
+      border-radius: 8px;
+      background: #faf7f0;
+      border: 1px solid rgba(107, 71, 38, .14);
+      padding: 11px;
+      min-width: 0;
+    }
+
+    .stat strong {
+      display: block;
+      font-size: 20px;
+      margin-bottom: 2px;
+      white-space: nowrap;
+    }
+
+    .analysis {
+      border-top: 1px solid var(--line);
+      padding-top: 14px;
+      display: grid;
+      gap: 10px;
+    }
+
+    .analysis-head {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 10px;
+    }
+
+    .analysis-head h2 {
+      margin: 0;
+      font-size: 18px;
+      letter-spacing: 0;
+    }
+
+    .analysis-actions {
+      display: flex;
+      gap: 8px;
+    }
+
+    .analysis-actions button {
+      min-height: 38px;
+      padding-inline: 10px;
+      font-size: 14px;
+    }
+
+    .analysis.teaching-off .hint,
+    .analysis.teaching-off .log {
+      display: none;
+    }
+
+    .hint {
+      padding: 12px;
+      border-radius: 8px;
+      background: #f5f9f7;
+      border: 1px solid rgba(23, 107, 135, .14);
+      color: var(--accent-strong);
+      line-height: 1.55;
+      font-size: 14px;
+    }
+
+    .log {
+      display: grid;
+      gap: 8px;
+      max-height: 220px;
+      overflow: auto;
+      padding-right: 2px;
+    }
+
+    .entry {
+      border: 1px solid rgba(107, 71, 38, .14);
+      border-radius: 8px;
+      background: #fffaf0;
+      padding: 10px;
+      line-height: 1.5;
+      font-size: 14px;
+    }
+
+    .entry strong {
+      display: block;
+      margin-bottom: 4px;
+    }
+
+    .note {
+      color: var(--muted);
+      line-height: 1.65;
+      font-size: 14px;
+      margin: 0;
+    }
+
+    .settings-toggle {
+      position: fixed;
+      top: 18px;
+      right: 18px;
+      z-index: 20;
+      display: none;
+      min-width: 88px;
+      box-shadow: 0 12px 28px rgba(31, 41, 51, .18);
+    }
+
+    .settings-toggle.visible {
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+    }
+
+    @keyframes slideIn {
+      from {
+        opacity: 0;
+        transform: translateX(16px);
+      }
+
+      to {
+        opacity: 1;
+        transform: translateX(0);
+      }
+    }
+
+    @media (max-width: 900px) {
+      body {
+        align-items: flex-start;
+        padding: 14px;
+      }
+
+      .app {
+        grid-template-columns: 1fr;
+      }
+
+      .app.game-mode,
+      .app.game-mode.settings-open {
+        width: 100%;
+        grid-template-columns: 1fr;
+      }
+
+      .game-hud {
+        align-items: stretch;
+        flex-direction: column;
+      }
+
+      .hud-main {
+        white-space: normal;
+      }
+
+      .side {
+        order: -1;
+        max-height: none;
+      }
+
+      .app.game-mode.settings-open .side {
+        order: 0;
+        position: static;
+        width: 100%;
+        max-height: none;
+      }
+    }
+  </style>
+</head>
+<body>
+  <button id="settingsToggle" class="settings-toggle primary" type="button" aria-expanded="false">设置</button>
+
+  <main id="app" class="app">
+    <section class="board-shell" aria-label="五子棋棋盘">
+      <div class="game-hud" aria-live="polite">
+        <div id="hudStatus" class="hud-main">选择执子和难度，然后点击开始。</div>
+        <div class="hud-meta">
+          <div class="hud-pill"><span data-i18n="turn">当前回合</span><strong id="hudTurn">黑</strong></div>
+          <div class="hud-pill"><span data-i18n="movesPlayed">已落子</span><strong id="hudMoves">0</strong></div>
+        </div>
+      </div>
+      <div class="board-wrap">
+        <canvas id="board" width="720" height="720"></canvas>
+      </div>
+    </section>
+
+    <aside class="side">
+      <div class="topbar">
+        <h1 data-i18n="title">五子棋训练</h1>
+        <div class="language" aria-label="Language">
+          <button id="langZh" class="active" type="button">中文</button>
+          <button id="langEn" type="button">EN</button>
+        </div>
+      </div>
+      <div id="status" class="status">选择执子和难度，然后点击开始。</div>
+
+      <div class="row">
+        <div class="label" data-i18n="yourSide">你的执子</div>
+        <div class="segments">
+          <button id="playBlack" class="active" type="button" data-i18n="blackFirst">黑棋先手</button>
+          <button id="playWhite" type="button" data-i18n="whiteSecond">白棋后手</button>
+        </div>
+      </div>
+
+      <div class="row">
+        <div class="label" data-i18n="difficulty">电脑难度</div>
+        <div class="segments three">
+          <button id="easy" type="button" data-i18n="easy">入门</button>
+          <button id="normal" class="active" type="button" data-i18n="normal">普通</button>
+          <button id="hard" type="button" data-i18n="hard">较强</button>
+        </div>
+      </div>
+
+      <div class="segments">
+        <button id="startGame" class="primary" type="button" data-i18n="start">开始</button>
+        <button id="newGame" type="button" data-i18n="restart">重开</button>
+      </div>
+      <button id="undo" type="button" data-i18n="undo">悔一步</button>
+
+      <div class="stats">
+        <div class="stat">
+          <strong id="moveCount">0</strong>
+          <span class="label" data-i18n="movesPlayed">已落子</span>
+        </div>
+        <div class="stat">
+          <strong id="turnLabel">黑</strong>
+          <span class="label" data-i18n="turn">当前回合</span>
+        </div>
+        <div class="stat">
+          <strong id="levelLabel">普通</strong>
+          <span class="label" data-i18n="level">难度</span>
+        </div>
+      </div>
+
+      <section id="analysisSection" class="analysis" aria-label="AI 教学分析">
+        <div class="analysis-head">
+          <h2 data-i18n="aiTeaching">AI 教学</h2>
+          <div class="analysis-actions">
+            <button id="teachingToggle" type="button">显示提示</button>
+            <button id="clearAnalysis" type="button" data-i18n="clear">清空</button>
+          </div>
+        </div>
+        <div id="hint" class="hint">开始后这里会给出每一步的简短分析。</div>
+        <div id="analysisLog" class="log"></div>
+      </section>
+
+      <p class="note" data-i18n="note">
+        点击交叉点落子。连成横、竖或斜向五颗即胜。教学分析基于棋形评分，适合练习攻防意识。
+      </p>
+    </aside>
+  </main>
+
+  <script>
+    const canvas = document.getElementById("board");
+    const ctx = canvas.getContext("2d");
+    const appEl = document.getElementById("app");
+    const settingsToggleBtn = document.getElementById("settingsToggle");
+    const statusEl = document.getElementById("status");
+    const hudStatusEl = document.getElementById("hudStatus");
+    const hudTurnEl = document.getElementById("hudTurn");
+    const hudMovesEl = document.getElementById("hudMoves");
+    const moveCountEl = document.getElementById("moveCount");
+    const turnLabelEl = document.getElementById("turnLabel");
+    const levelLabelEl = document.getElementById("levelLabel");
+    const analysisSectionEl = document.getElementById("analysisSection");
+    const hintEl = document.getElementById("hint");
+    const analysisLogEl = document.getElementById("analysisLog");
+    const blackBtn = document.getElementById("playBlack");
+    const whiteBtn = document.getElementById("playWhite");
+    const easyBtn = document.getElementById("easy");
+    const normalBtn = document.getElementById("normal");
+    const hardBtn = document.getElementById("hard");
+    const startBtn = document.getElementById("startGame");
+    const newGameBtn = document.getElementById("newGame");
+    const undoBtn = document.getElementById("undo");
+    const teachingToggleBtn = document.getElementById("teachingToggle");
+    const clearAnalysisBtn = document.getElementById("clearAnalysis");
+    const langZhBtn = document.getElementById("langZh");
+    const langEnBtn = document.getElementById("langEn");
+
+    const size = 15;
+    const empty = 0;
+    const black = 1;
+    const white = 2;
+    const directions = [[1, 0], [0, 1], [1, 1], [1, -1]];
+    const files = "ABCDEFGHIJKLMNO";
+    const text = {
+      zh: {
+        pageTitle: "五子棋训练",
+        title: "五子棋训练",
+        settings: "设置",
+        close: "关闭",
+        yourSide: "你的执子",
+        blackFirst: "黑棋先手",
+        whiteSecond: "白棋后手",
+        difficulty: "电脑难度",
+        easy: "入门",
+        normal: "普通",
+        hard: "较强",
+        start: "开始",
+        restart: "重开",
+        undo: "悔一步",
+        movesPlayed: "已落子",
+        turn: "当前回合",
+        level: "难度",
+        aiTeaching: "AI 教学",
+        showHints: "显示提示",
+        hideHints: "隐藏提示",
+        clear: "清空",
+        note: "点击交叉点落子。连成横、竖或斜向五颗即胜。教学分析基于棋形评分，适合练习攻防意识。",
+        chooseSettings: "选择执子和难度，然后点击开始。",
+        analysisIntro: "开始后这里会给出每一步的简短分析。",
+        computerBlack: "电脑执黑先行。",
+        humanBlack: "你执黑先手，请落子。",
+        openingHint: "开局优先占中心或靠近中心的位置，比如 H8 附近。",
+        humanWin: "你赢了！漂亮的一手。",
+        computerWin: "电脑赢了，再来一局试试。",
+        humanWinHint: "你已经形成五连，关键是前面几手把威胁保持在同一条线上。",
+        computerWinHint: "复盘看看电脑最后一手所在方向，那里通常前一步就需要拦。",
+        drawStatus: "棋盘已满，平局。",
+        drawHint: "平局说明双方都没有让连续威胁扩大，防守做得不错。",
+        startFirst: "先点击开始，再落子。",
+        thinking: "电脑思考中...",
+        yourTurn: "轮到你了。",
+        observeComputer: "你的棋已经落下，观察电脑会优先选择进攻还是防守。",
+        undoStatus: "已悔棋，轮到你。",
+        chooseBlack: "你选择黑棋。点击开始后你先手。",
+        chooseWhite: "你选择白棋。点击开始后电脑先手。",
+        levelSet: "难度已设为{level}。点击开始进入对局。",
+        suggest: "建议关注 {coord}：{reason}",
+        undoSuggest: "悔棋后建议看 {coord}：{reason}",
+        roleHuman: "你",
+        roleComputer: "电脑",
+        blackShort: "黑",
+        whiteShort: "白",
+        stone: "棋",
+        patternLine: "当前最佳棋形：{count} 连，{open} 个开放端。",
+        moveAt: "{role}落在 {coord}。",
+        analysisWin: "这手已经形成五连，是终结手。",
+        analysisStrongAttack: "这是强进攻，已经接近直接成五。",
+        analysisBlockStrong: "这手主要是在拦截对方的强威胁。",
+        analysisLiveThree: "这手制造了活三或类似威胁，后续容易连续进攻。",
+        analysisBlockThree: "这手有明显防守价值，避免对方扩大三连。",
+        analysisConnect: "这手靠近己方棋子，保持连接和扩展空间。",
+        analysisLayout: "这手偏布局，重点是占位和控制中心区域。",
+        reasonBalanced: "这里兼顾连接和防守。",
+        reasonAttack: "这里能形成很强的进攻威胁。",
+        reasonBlock: "这里需要优先拦住电脑的强威胁。",
+        reasonThree: "这里可以做出三连压力，方便下一步继续进攻。",
+        reasonDefendThree: "这里能削弱电脑的三连扩张。"
+      },
+      en: {
+        pageTitle: "Gomoku Trainer",
+        title: "Gomoku Trainer",
+        settings: "Settings",
+        close: "Close",
+        yourSide: "Your Side",
+        blackFirst: "Black first",
+        whiteSecond: "White second",
+        difficulty: "Computer Level",
+        easy: "Beginner",
+        normal: "Normal",
+        hard: "Stronger",
+        start: "Start",
+        restart: "Restart",
+        undo: "Undo one turn",
+        movesPlayed: "Moves",
+        turn: "Turn",
+        level: "Level",
+        aiTeaching: "AI Coach",
+        showHints: "Show hints",
+        hideHints: "Hide hints",
+        clear: "Clear",
+        note: "Click an intersection to play. Five stones in a row horizontally, vertically, or diagonally wins. Coaching is based on local shape scoring.",
+        chooseSettings: "Choose your side and difficulty, then start.",
+        analysisIntro: "After the game starts, short move analysis will appear here.",
+        computerBlack: "The computer plays black first.",
+        humanBlack: "You play black first. Place a stone.",
+        openingHint: "In the opening, take the center or a nearby point, such as H8.",
+        humanWin: "You win! Nice finish.",
+        computerWin: "The computer wins. Try another game.",
+        humanWinHint: "You made five in a row. The key was keeping threats on one line.",
+        computerWinHint: "Review the computer's final line; it usually needed to be blocked one move earlier.",
+        drawStatus: "The board is full. Draw.",
+        drawHint: "A draw means both sides kept threats under control. Solid defense.",
+        startFirst: "Press Start before placing a stone.",
+        thinking: "Computer thinking...",
+        yourTurn: "Your turn.",
+        observeComputer: "Your move is placed. Watch whether the computer attacks or defends.",
+        undoStatus: "Undone. Your turn.",
+        chooseBlack: "You chose black. You will move first after Start.",
+        chooseWhite: "You chose white. The computer will move first after Start.",
+        levelSet: "Level set to {level}. Press Start to play.",
+        suggest: "Consider {coord}: {reason}",
+        undoSuggest: "After undo, consider {coord}: {reason}",
+        roleHuman: "You",
+        roleComputer: "Computer",
+        blackShort: "Black",
+        whiteShort: "White",
+        stone: "",
+        patternLine: "Best shape here: {count} in a row, {open} open end(s).",
+        moveAt: "{role} played {coord}. ",
+        analysisWin: "This creates five in a row and ends the game.",
+        analysisStrongAttack: "This is a strong attack, close to making five.",
+        analysisBlockStrong: "This mainly blocks a major threat.",
+        analysisLiveThree: "This creates a live-three style threat and can lead to follow-up attacks.",
+        analysisBlockThree: "This has clear defensive value and stops the opponent from expanding a three.",
+        analysisConnect: "This stays close to friendly stones, keeping connection and room to grow.",
+        analysisLayout: "This is a positional move, focused on space and center control.",
+        reasonBalanced: "It balances connection and defense.",
+        reasonAttack: "It can create a strong attacking threat.",
+        reasonBlock: "It should block the computer's major threat first.",
+        reasonThree: "It can create three-in-a-row pressure for a follow-up attack.",
+        reasonDefendThree: "It reduces the computer's three-in-a-row expansion."
+      }
+    };
+
+    let board = [];
+    let moves = [];
+    let human = black;
+    let computer = white;
+    let turn = black;
+    let gameOver = false;
+    let thinking = false;
+    let gameStarted = false;
+    let difficulty = "normal";
+    let settingsOpen = true;
+    let teachingEnabled = false;
+    let suggestedMove = null;
+    let hoverPoint = null;
+    let currentLang = "zh";
+
+    function freshBoard() {
+      board = Array.from({ length: size }, () => Array(size).fill(empty));
+      moves = [];
+      turn = black;
+      gameOver = false;
+      thinking = false;
+      suggestedMove = null;
+      hoverPoint = null;
+      draw();
+      updateStats();
+    }
+
+    function startGame() {
+      freshBoard();
+      gameStarted = true;
+      settingsOpen = false;
+      setControlsLocked(true);
+      clearAnalysis();
+      updateSettingsView();
+
+      if (human === white) {
+        setStatus(t("computerBlack"));
+        setTimeout(computerMove, 280);
+      } else {
+        setStatus(t("humanBlack"));
+        suggestedMove = { x: 7, y: 7 };
+        setHint(t("openingHint"));
+        draw();
+      }
+      updateStats();
+    }
+
+    function resetToSettings() {
+      gameStarted = false;
+      settingsOpen = true;
+      freshBoard();
+      setControlsLocked(false);
+      clearAnalysis();
+      setStatus(t("chooseSettings"));
+      setHint(t("analysisIntro"));
+      updateSettingsView();
+    }
+
+    function toggleSettings() {
+      if (!gameStarted) return;
+      settingsOpen = !settingsOpen;
+      updateSettingsView();
+    }
+
+    function updateSettingsView() {
+      appEl.classList.toggle("game-mode", gameStarted);
+      appEl.classList.toggle("settings-open", gameStarted && settingsOpen);
+      settingsToggleBtn.classList.toggle("visible", gameStarted);
+      settingsToggleBtn.textContent = gameStarted && settingsOpen ? t("close") : t("settings");
+      settingsToggleBtn.setAttribute("aria-expanded", String(settingsOpen));
+      setTimeout(draw, 0);
+    }
+
+    function t(key, values = {}) {
+      let value = Object.prototype.hasOwnProperty.call(text[currentLang], key)
+        ? text[currentLang][key]
+        : Object.prototype.hasOwnProperty.call(text.zh, key)
+          ? text.zh[key]
+          : key;
+      for (const [name, replacement] of Object.entries(values)) {
+        value = value.replaceAll(`{${name}}`, replacement);
+      }
+      return value;
+    }
+
+    function applyLanguage(lang) {
+      currentLang = lang;
+      document.documentElement.lang = lang === "zh" ? "zh-CN" : "en";
+      document.title = t("pageTitle");
+      document.querySelectorAll("[data-i18n]").forEach(element => {
+        element.textContent = t(element.dataset.i18n);
+      });
+      langZhBtn.classList.toggle("active", lang === "zh");
+      langEnBtn.classList.toggle("active", lang === "en");
+      updateSettingsView();
+      updateStats();
+      updateStatusForCurrentState();
+      rebuildAnalysisLog();
+    }
+
+    function updateStatusForCurrentState() {
+      if (!gameStarted) {
+        setStatus(t("chooseSettings"));
+        setHint(t("analysisIntro"));
+      } else if (gameOver) {
+        const last = moves[moves.length - 1];
+        if (!last) return;
+        if (hasWon(last.x, last.y, last.color)) {
+          setStatus(last.color === human ? t("humanWin") : t("computerWin"), last.color !== human);
+          setHint(last.color === human ? t("humanWinHint") : t("computerWinHint"));
+        } else {
+          setStatus(t("drawStatus"));
+          setHint(t("drawHint"));
+        }
+      } else if (turn === human) {
+        setStatus(t("yourTurn"));
+        if (suggestedMove) {
+          const advice = recommendHumanMove();
+          suggestedMove = { x: advice.x, y: advice.y };
+          setHint(t("suggest", { coord: coord(advice.x, advice.y), reason: advice.reason }));
+        }
+      } else {
+        setStatus(t("thinking"));
+        setHint(t("observeComputer"));
+      }
+    }
+
+    function setControlsLocked(locked) {
+      blackBtn.disabled = locked;
+      whiteBtn.disabled = locked;
+      easyBtn.disabled = locked;
+      normalBtn.disabled = locked;
+      hardBtn.disabled = locked;
+      startBtn.disabled = locked;
+    }
+
+    function updateButtons() {
+      blackBtn.classList.toggle("active", human === black);
+      whiteBtn.classList.toggle("active", human === white);
+      easyBtn.classList.toggle("active", difficulty === "easy");
+      normalBtn.classList.toggle("active", difficulty === "normal");
+      hardBtn.classList.toggle("active", difficulty === "hard");
+      levelLabelEl.textContent = t(difficulty);
+    }
+
+    function setStatus(text, danger = false) {
+      statusEl.textContent = text;
+      hudStatusEl.textContent = text;
+      statusEl.classList.toggle("danger", danger);
+      hudStatusEl.classList.toggle("danger", danger);
+    }
+
+    function setHint(text) {
+      hintEl.textContent = text;
+    }
+
+    function updateStats() {
+      updateButtons();
+      moveCountEl.textContent = moves.length;
+      hudMovesEl.textContent = moves.length;
+      const turnText = turn === black ? t("blackShort") : t("whiteShort");
+      turnLabelEl.textContent = turnText;
+      hudTurnEl.textContent = turnText;
+      updateTeachingToggle();
+    }
+
+    function updateTeachingToggle() {
+      analysisSectionEl.classList.toggle("teaching-off", !teachingEnabled);
+      teachingToggleBtn.textContent = teachingEnabled ? t("hideHints") : t("showHints");
+    }
+
+    function draw() {
+      const w = canvas.width;
+      const h = canvas.height;
+      const pad = 54;
+      const gap = (w - pad * 2) / (size - 1);
+
+      ctx.clearRect(0, 0, w, h);
+      ctx.fillStyle = "#d9a857";
+      ctx.fillRect(0, 0, w, h);
+
+      const grain = ctx.createLinearGradient(0, 0, w, h);
+      grain.addColorStop(0, "rgba(255,255,255,.18)");
+      grain.addColorStop(.45, "rgba(255,255,255,0)");
+      grain.addColorStop(1, "rgba(96,55,21,.18)");
+      ctx.fillStyle = grain;
+      ctx.fillRect(0, 0, w, h);
+
+      ctx.strokeStyle = "#5f3e20";
+      ctx.lineWidth = 2;
+      for (let i = 0; i < size; i++) {
+        const p = pad + i * gap;
+        ctx.beginPath();
+        ctx.moveTo(pad, p);
+        ctx.lineTo(w - pad, p);
+        ctx.stroke();
+        ctx.beginPath();
+        ctx.moveTo(p, pad);
+        ctx.lineTo(p, h - pad);
+        ctx.stroke();
+      }
+
+      drawCoordinates(pad, gap);
+      drawStars(pad, gap);
+      for (const move of moves) {
+        drawStone(move.x, move.y, move.color, pad, gap, move === moves[moves.length - 1]);
+      }
+      drawSuggestion(pad, gap);
+      drawHoverPreview(pad, gap);
+    }
+
+    function drawCoordinates(pad, gap) {
+      ctx.save();
+      ctx.fillStyle = "rgba(74, 45, 22, .68)";
+      ctx.font = "600 15px Microsoft YaHei, PingFang SC, system-ui, sans-serif";
+      ctx.textAlign = "center";
+      ctx.textBaseline = "middle";
+      for (let i = 0; i < size; i++) {
+        const p = pad + i * gap;
+        ctx.fillText(files[i], p, pad - 26);
+        ctx.fillText(String(i + 1), pad - 28, p);
+      }
+      ctx.restore();
+    }
+
+    function drawStars(pad, gap) {
+      ctx.fillStyle = "#4a2d16";
+      for (const [x, y] of [[3, 3], [11, 3], [7, 7], [3, 11], [11, 11]]) {
+        ctx.beginPath();
+        ctx.arc(pad + x * gap, pad + y * gap, 5, 0, Math.PI * 2);
+        ctx.fill();
+      }
+    }
+
+    function drawSuggestion(pad, gap) {
+      if (!teachingEnabled || !gameStarted || gameOver || turn !== human || !suggestedMove) return;
+      if (board[suggestedMove.y]?.[suggestedMove.x] !== empty) return;
+
+      const cx = pad + suggestedMove.x * gap;
+      const cy = pad + suggestedMove.y * gap;
+      ctx.save();
+      ctx.beginPath();
+      ctx.arc(cx, cy, gap * .34, 0, Math.PI * 2);
+      ctx.fillStyle = "rgba(23, 107, 135, .16)";
+      ctx.fill();
+      ctx.strokeStyle = "#176b87";
+      ctx.lineWidth = 4;
+      ctx.setLineDash([7, 6]);
+      ctx.stroke();
+      ctx.restore();
+    }
+
+    function drawHoverPreview(pad, gap) {
+      if (!gameStarted || gameOver || thinking || turn !== human || !hoverPoint) return;
+      if (board[hoverPoint.y]?.[hoverPoint.x] !== empty) return;
+
+      const cx = pad + hoverPoint.x * gap;
+      const cy = pad + hoverPoint.y * gap;
+      ctx.save();
+      ctx.globalAlpha = .42;
+      ctx.beginPath();
+      ctx.arc(cx, cy, gap * .38, 0, Math.PI * 2);
+      ctx.fillStyle = human === black ? "#11151a" : "#ffffff";
+      ctx.fill();
+      ctx.strokeStyle = human === black ? "#000000" : "#786f65";
+      ctx.lineWidth = 2;
+      ctx.stroke();
+      ctx.restore();
+    }
+
+    function drawStone(x, y, color, pad, gap, last) {
+      const cx = pad + x * gap;
+      const cy = pad + y * gap;
+      const radius = gap * .42;
+      const gradient = ctx.createRadialGradient(cx - radius * .35, cy - radius * .35, 2, cx, cy, radius);
+
+      if (color === black) {
+        gradient.addColorStop(0, "#59616b");
+        gradient.addColorStop(.5, "#15181d");
+        gradient.addColorStop(1, "#020304");
+      } else {
+        gradient.addColorStop(0, "#ffffff");
+        gradient.addColorStop(.55, "#f3efe7");
+        gradient.addColorStop(1, "#c9c2b6");
+      }
+
+      ctx.beginPath();
+      ctx.arc(cx, cy, radius, 0, Math.PI * 2);
+      ctx.fillStyle = gradient;
+      ctx.fill();
+      ctx.strokeStyle = color === black ? "rgba(0,0,0,.55)" : "rgba(88,80,72,.55)";
+      ctx.lineWidth = 2;
+      ctx.stroke();
+
+      if (last) {
+        ctx.beginPath();
+        ctx.arc(cx, cy, radius * .34, 0, Math.PI * 2);
+        ctx.strokeStyle = color === black ? "#f4d35e" : "#176b87";
+        ctx.lineWidth = 4;
+        ctx.stroke();
+      }
+    }
+
+    function place(x, y, color) {
+      board[y][x] = color;
+      const analysis = analyzeMove(x, y, color);
+      moves.push({ x, y, color, analysis });
+      draw();
+      addAnalysisEntry(x, y, color, analysis);
+
+      if (hasWon(x, y, color)) {
+        gameOver = true;
+        setStatus(color === human ? t("humanWin") : t("computerWin"), color !== human);
+        setHint(color === human ? t("humanWinHint") : t("computerWinHint"));
+      } else if (moves.length === size * size) {
+        gameOver = true;
+        setStatus(t("drawStatus"));
+        setHint(t("drawHint"));
+      } else {
+        turn = color === black ? white : black;
+        updateTeachingAfterMove(color);
+      }
+      updateStats();
+    }
+
+    function hasWon(x, y, color) {
+      return directions.some(([dx, dy]) => {
+        let count = 1;
+        count += countLine(x, y, dx, dy, color);
+        count += countLine(x, y, -dx, -dy, color);
+        return count >= 5;
+      });
+    }
+
+    function countLine(x, y, dx, dy, color) {
+      let total = 0;
+      let nx = x + dx;
+      let ny = y + dy;
+      while (inside(nx, ny) && board[ny][nx] === color) {
+        total++;
+        nx += dx;
+        ny += dy;
+      }
+      return total;
+    }
+
+    function inside(x, y) {
+      return x >= 0 && x < size && y >= 0 && y < size;
+    }
+
+    function canvasPoint(event) {
+      const rect = canvas.getBoundingClientRect();
+      const scaleX = canvas.width / rect.width;
+      const scaleY = canvas.height / rect.height;
+      const pad = 54;
+      const gap = (canvas.width - pad * 2) / (size - 1);
+      const x = Math.round(((event.clientX - rect.left) * scaleX - pad) / gap);
+      const y = Math.round(((event.clientY - rect.top) * scaleY - pad) / gap);
+      return { x, y };
+    }
+
+    function humanMove(event) {
+      if (!gameStarted) {
+        setStatus(t("startFirst"));
+        return;
+      }
+      if (gameOver || thinking || turn !== human) return;
+      const { x, y } = canvasPoint(event);
+      if (!inside(x, y) || board[y][x] !== empty) return;
+
+      suggestedMove = null;
+      hoverPoint = null;
+      place(x, y, human);
+      if (!gameOver) {
+        setStatus(t("thinking"));
+        setTimeout(computerMove, difficulty === "hard" ? 360 : 240);
+      }
+    }
+
+    function previewMove(event) {
+      if (!gameStarted || gameOver || thinking || turn !== human) {
+        if (hoverPoint) {
+          hoverPoint = null;
+          draw();
+        }
+        return;
+      }
+
+      const point = canvasPoint(event);
+      const next = inside(point.x, point.y) && board[point.y][point.x] === empty ? point : null;
+      if (samePoint(hoverPoint, next)) return;
+      hoverPoint = next;
+      draw();
+    }
+
+    function clearHover() {
+      if (!hoverPoint) return;
+      hoverPoint = null;
+      draw();
+    }
+
+    function samePoint(a, b) {
+      if (!a && !b) return true;
+      if (!a || !b) return false;
+      return a.x === b.x && a.y === b.y;
+    }
+
+    function computerMove() {
+      if (gameOver || turn !== computer) return;
+      thinking = true;
+      const best = findBestMove();
+      place(best.x, best.y, computer);
+      thinking = false;
+      if (!gameOver) setStatus(t("yourTurn"));
+    }
+
+    function findBestMove() {
+      if (moves.length === 0) return { x: 7, y: 7 };
+      const candidates = getCandidates(difficulty === "hard" ? 2 : 1);
+      const scored = candidates.map(candidate => ({
+        ...candidate,
+        score: moveScore(candidate.x, candidate.y, computer, human)
+      })).sort((a, b) => b.score - a.score);
+
+      if (difficulty === "easy") {
+        const pool = scored.slice(0, Math.min(8, scored.length));
+        return pool[Math.floor(Math.random() * pool.length)];
+      }
+
+      if (difficulty === "hard") {
+        const win = scored.find(move => scorePoint(move.x, move.y, computer) >= 1000000);
+        if (win) return win;
+        const block = scored.find(move => scorePoint(move.x, move.y, human) >= 1000000);
+        if (block) return block;
+        return hardLookAhead(scored.slice(0, 8));
+      }
+
+      return scored[0];
+    }
+
+    function hardLookAhead(scored) {
+      let best = scored[0];
+      let bestScore = -Infinity;
+      for (const move of scored) {
+        const previous = board[move.y][move.x];
+        board[move.y][move.x] = computer;
+        const reply = bestReplyScore(human);
+        board[move.y][move.x] = previous;
+        const score = move.score - reply * .72;
+        if (score > bestScore) {
+          bestScore = score;
+          best = move;
+        }
+      }
+      return best;
+    }
+
+    function bestReplyScore(color) {
+      return getCandidates(1).reduce((best, move) => {
+        return Math.max(best, moveScore(move.x, move.y, color, computer));
+      }, 0);
+    }
+
+    function moveScore(x, y, color, opponent) {
+      const attack = scorePoint(x, y, color);
+      const defend = scorePoint(x, y, opponent);
+      const center = 16 - Math.abs(x - 7) - Math.abs(y - 7);
+      const pressure = nearbyCount(x, y, color) * 24;
+      return attack * 1.08 + defend + center + pressure;
+    }
+
+    function getCandidates(radius) {
+      const set = new Set();
+      for (const move of moves) {
+        for (let dy = -radius; dy <= radius; dy++) {
+          for (let dx = -radius; dx <= radius; dx++) {
+            const x = move.x + dx;
+            const y = move.y + dy;
+            if (inside(x, y) && board[y][x] === empty) set.add(`${x},${y}`);
+          }
+        }
+      }
+      if (set.size === 0) set.add("7,7");
+      return [...set].map(key => {
+        const [x, y] = key.split(",").map(Number);
+        return { x, y };
+      });
+    }
+
+    function nearbyCount(x, y, color) {
+      let total = 0;
+      for (let dy = -2; dy <= 2; dy++) {
+        for (let dx = -2; dx <= 2; dx++) {
+          if (dx === 0 && dy === 0) continue;
+          const nx = x + dx;
+          const ny = y + dy;
+          if (inside(nx, ny) && board[ny][nx] === color) total++;
+        }
+      }
+      return total;
+    }
+
+    function scorePoint(x, y, color) {
+      let score = 0;
+      const previous = board[y][x];
+      board[y][x] = color;
+      for (const [dx, dy] of directions) {
+        const forward = scan(x, y, dx, dy, color);
+        const backward = scan(x, y, -dx, -dy, color);
+        const count = 1 + forward.count + backward.count;
+        const open = forward.open + backward.open;
+        score += patternScore(count, open);
+      }
+      board[y][x] = previous;
+      return score;
+    }
+
+    function scan(x, y, dx, dy, color) {
+      let count = 0;
+      let nx = x + dx;
+      let ny = y + dy;
+      while (inside(nx, ny) && board[ny][nx] === color) {
+        count++;
+        nx += dx;
+        ny += dy;
+      }
+      return {
+        count,
+        open: inside(nx, ny) && board[ny][nx] === empty ? 1 : 0
+      };
+    }
+
+    function patternScore(count, open) {
+      if (count >= 5) return 1000000;
+      if (count === 4 && open === 2) return 140000;
+      if (count === 4 && open === 1) return 52000;
+      if (count === 3 && open === 2) return 11000;
+      if (count === 3 && open === 1) return 1500;
+      if (count === 2 && open === 2) return 620;
+      if (count === 2 && open === 1) return 110;
+      if (count === 1 && open === 2) return 18;
+      return 2;
+    }
+
+    function analyzeMove(x, y, color) {
+      const selfScore = scorePoint(x, y, color);
+      const opponent = color === black ? white : black;
+      const blockScore = scorePoint(x, y, opponent);
+      const strongest = strongestPattern(x, y, color);
+      const role = color === human ? t("roleHuman") : t("roleComputer");
+
+      let text = t("moveAt", { role, coord: coord(x, y) });
+      if (selfScore >= 1000000) {
+        text += t("analysisWin");
+      } else if (selfScore >= 50000) {
+        text += t("analysisStrongAttack");
+      } else if (blockScore >= 50000) {
+        text += t("analysisBlockStrong");
+      } else if (selfScore >= 9000) {
+        text += t("analysisLiveThree");
+      } else if (blockScore >= 9000) {
+        text += t("analysisBlockThree");
+      } else if (nearbyCount(x, y, color) >= 2) {
+        text += t("analysisConnect");
+      } else {
+        text += t("analysisLayout");
+      }
+
+      return {
+        text,
+        pattern: strongest,
+        selfScore,
+        blockScore
+      };
+    }
+
+    function strongestPattern(x, y, color) {
+      let best = { count: 1, open: 0 };
+      const previous = board[y][x];
+      board[y][x] = color;
+      for (const [dx, dy] of directions) {
+        const forward = scan(x, y, dx, dy, color);
+        const backward = scan(x, y, -dx, -dy, color);
+        const current = {
+          count: 1 + forward.count + backward.count,
+          open: forward.open + backward.open
+        };
+        if (patternScore(current.count, current.open) > patternScore(best.count, best.open)) {
+          best = current;
+        }
+      }
+      board[y][x] = previous;
+      return best;
+    }
+
+    function updateTeachingAfterMove(lastColor) {
+      if (turn === human) {
+        const advice = recommendHumanMove();
+        suggestedMove = { x: advice.x, y: advice.y };
+        setHint(t("suggest", { coord: coord(advice.x, advice.y), reason: advice.reason }));
+        draw();
+      } else if (lastColor === human) {
+        suggestedMove = null;
+        setHint(t("observeComputer"));
+        draw();
+      }
+    }
+
+    function recommendHumanMove() {
+      const candidates = getCandidates(2);
+      let best = candidates[0];
+      let bestScore = -Infinity;
+      for (const move of candidates) {
+        const attack = scorePoint(move.x, move.y, human);
+        const defend = scorePoint(move.x, move.y, computer);
+        const score = attack * 1.05 + defend + nearbyCount(move.x, move.y, human) * 20;
+        if (score > bestScore) {
+          bestScore = score;
+          best = { ...move, attack, defend };
+        }
+      }
+
+      let reason = t("reasonBalanced");
+      if (best.attack >= 50000) reason = t("reasonAttack");
+      else if (best.defend >= 50000) reason = t("reasonBlock");
+      else if (best.attack >= 9000) reason = t("reasonThree");
+      else if (best.defend >= 9000) reason = t("reasonDefendThree");
+      return { ...best, reason };
+    }
+
+    function addAnalysisEntry(x, y, color, analysis) {
+      const entry = document.createElement("div");
+      entry.className = "entry";
+      const pattern = analysis.pattern;
+      entry.innerHTML = analysisEntryHtml(moves.length, { x, y, color, analysis });
+      analysisLogEl.prepend(entry);
+    }
+
+    function analysisEntryHtml(number, move) {
+      const colorName = move.color === black ? t("blackShort") : t("whiteShort");
+      const stoneText = t("stone") ? t("stone") : "";
+      return `<strong>${number}. ${colorName}${stoneText} ${coord(move.x, move.y)}</strong>${move.analysis.text}<br>${t("patternLine", { count: move.analysis.pattern.count, open: move.analysis.pattern.open })}`;
+    }
+
+    function clearAnalysis() {
+      analysisLogEl.innerHTML = "";
+    }
+
+    function toggleTeaching() {
+      teachingEnabled = !teachingEnabled;
+      updateTeachingToggle();
+      draw();
+    }
+
+    function coord(x, y) {
+      return `${files[x]}${y + 1}`;
+    }
+
+    function undoMove() {
+      if (!gameStarted || thinking || moves.length === 0) return;
+      if (gameOver) gameOver = false;
+
+      const steps = moves[moves.length - 1]?.color === human ? 1 : 2;
+      for (let i = 0; i < steps && moves.length > 0; i++) {
+        const move = moves.pop();
+        board[move.y][move.x] = empty;
+      }
+      rebuildAnalysisLog();
+      turn = human;
+      hoverPoint = null;
+      draw();
+      setStatus(t("undoStatus"));
+      const advice = recommendHumanMove();
+      suggestedMove = { x: advice.x, y: advice.y };
+      setHint(t("undoSuggest", { coord: coord(advice.x, advice.y), reason: advice.reason }));
+      draw();
+      updateStats();
+    }
+
+    function rebuildAnalysisLog() {
+      analysisLogEl.innerHTML = "";
+      for (let i = moves.length - 1; i >= 0; i--) {
+        const move = moves[i];
+        const entry = document.createElement("div");
+        entry.className = "entry";
+        move.analysis = analyzeMove(move.x, move.y, move.color);
+        entry.innerHTML = analysisEntryHtml(i + 1, move);
+        analysisLogEl.appendChild(entry);
+      }
+    }
+
+    function chooseSide(color) {
+      if (gameStarted) return;
+      human = color;
+      computer = color === black ? white : black;
+      updateStats();
+      setStatus(color === black ? t("chooseBlack") : t("chooseWhite"));
+    }
+
+    function chooseDifficulty(level) {
+      if (gameStarted) return;
+      difficulty = level;
+      updateStats();
+      setStatus(t("levelSet", { level: t(level) }));
+    }
+
+    canvas.addEventListener("click", humanMove);
+    canvas.addEventListener("mousemove", previewMove);
+    canvas.addEventListener("mouseleave", clearHover);
+    blackBtn.addEventListener("click", () => chooseSide(black));
+    whiteBtn.addEventListener("click", () => chooseSide(white));
+    easyBtn.addEventListener("click", () => chooseDifficulty("easy"));
+    normalBtn.addEventListener("click", () => chooseDifficulty("normal"));
+    hardBtn.addEventListener("click", () => chooseDifficulty("hard"));
+    startBtn.addEventListener("click", startGame);
+    newGameBtn.addEventListener("click", resetToSettings);
+    undoBtn.addEventListener("click", undoMove);
+    teachingToggleBtn.addEventListener("click", toggleTeaching);
+    clearAnalysisBtn.addEventListener("click", clearAnalysis);
+    settingsToggleBtn.addEventListener("click", toggleSettings);
+    langZhBtn.addEventListener("click", () => applyLanguage("zh"));
+    langEnBtn.addEventListener("click", () => applyLanguage("en"));
+    window.addEventListener("resize", draw);
+
+    freshBoard();
+    applyLanguage("zh");
+  </script>
+</body>
+</html>
